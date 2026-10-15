@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 
 import Header from "./components/header/Header.jsx";
 import Map from "./components/map/Map.jsx";
@@ -8,15 +8,20 @@ import "./App.css";
 
 function App() {
   const [cities, setCities] = useState([]);
-  // Fetch locations from our serverless API (Neon)
-  async function getLocations() {
+
+  // Fetch locations from the Netlify Function (backed by Neon)
+  const getLocations = useCallback(async () => {
     try {
       const res = await fetch("/api/locations");
-      if (!res.ok) {
+      const contentType = res.headers.get("content-type") || "";
+
+      if (!res.ok || !contentType.includes("application/json")) {
         console.error("Error fetching locations:", await res.text());
         return;
       }
+
       const data = await res.json();
+
       // Normalize numeric fields (pg returns NUMERIC as strings)
       const normalized = data.map((r) => ({
         ...r,
@@ -24,29 +29,22 @@ function App() {
         longitude: r.longitude !== null && r.longitude !== undefined ? Number(r.longitude) : r.longitude,
       }));
 
-      setCities((prevCities) => {
-        if (JSON.stringify(prevCities) !== JSON.stringify(normalized)) {
-          return normalized;
-        }
-        return prevCities;
-      });
+      setCities(normalized);
     } catch (err) {
       console.error("Error fetching locations:", err);
     }
-  }
+  }, []);
 
-  // Initial fetch and polling (replace Supabase realtime)
+  // Fetch once on load
   useEffect(() => {
     getLocations();
-    const interval = setInterval(getLocations, 10000); // poll every 10s
-    return () => clearInterval(interval);
-  }, []);
+  }, [getLocations]);
 
   return (
     <div className="main">
       <Header />
       <Map cities={cities} />
-      <FormArea />
+      <FormArea onAdded={getLocations} />
     </div>
   );
 }
